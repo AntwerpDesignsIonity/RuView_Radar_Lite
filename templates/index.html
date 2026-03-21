@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RuView | 极简声呐雷达</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { 
+            margin: 0; background: #020502; overflow: hidden; 
+            display: flex; justify-content: center; align-items: center; height: 100vh;
+            font-family: Arial, sans-serif;
+        }
+
+        /* 雷达底盘：极简、深邃 */
+        #radar-container {
+            position: relative;
+            width: 450px; height: 450px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #051105 0%, #000000 100%);
+            border: 2px solid rgba(0, 255, 0, 0.1);
+            box-shadow: 0 0 60px rgba(0, 255, 0, 0.05);
+            overflow: hidden;
+        }
+
+        /* 静态同心圆底图 */
+        .bg-ring {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            border: 1px solid rgba(0, 255, 0, 0.15);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* 旋转扫描光带 (极具压迫感的拖尾) */
+        #scanner {
+            position: absolute;
+            width: 50%; height: 50%;
+            top: 0; left: 50%;
+            transform-origin: 0% 100%;
+            background: conic-gradient(from 90deg, transparent 0%, rgba(0, 255, 0, 0.05) 60%, rgba(0, 255, 0, 0.4) 100%);
+            animation: scan 3s linear infinite;
+        }
+        @keyframes scan { 100% { transform: rotate(360deg); } }
+
+        /* 🚨 核心目标红点：平时完全隐藏 */
+        #target-dot {
+            position: absolute;
+            width: 12px; height: 12px;
+            background: #ff0000;
+            border-radius: 50%;
+            /* 因为我们只有1D数据，暂时把红点固定在一个极具视觉张力的位置 */
+            top: 35%; left: 65%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px 5px rgba(255, 0, 0, 0.8);
+            opacity: 0; 
+            transition: opacity 0.3s ease-out;
+            z-index: 10;
+        }
+
+        /* 🚨 动态生成的红色水波纹 */
+        .ripple {
+            position: absolute;
+            border: 2px solid rgba(255, 0, 0, 0.8);
+            border-radius: 50%;
+            top: 35%; left: 65%;
+            transform: translate(-50%, -50%);
+            opacity: 1;
+            animation: expandRipple 1.2s ease-out forwards;
+            pointer-events: none;
+        }
+        @keyframes expandRipple {
+            0% { width: 10px; height: 10px; opacity: 1; border-width: 3px; }
+            100% { width: 150px; height: 150px; opacity: 0; border-width: 0px; }
+        }
+
+        /* 左下角极其低调的静默数据 */
+        #stealth-data {
+            position: absolute; bottom: 20px; left: 20px;
+            color: rgba(0, 255, 0, 0.3); font-size: 10px; letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="radar-container">
+        <div class="bg-ring" style="width: 100px; height: 100px;"></div>
+        <div class="bg-ring" style="width: 250px; height: 250px;"></div>
+        <div class="bg-ring" style="width: 400px; height: 400px;"></div>
+        <div id="scanner"></div>
+        
+        <div id="ripple-layer"></div>
+        <div id="target-dot"></div>
+    </div>
+
+    <div id="stealth-data">SYS.OPT.ONLINE // TEAR:<span id="val-motion">0.0</span></div>
+
+    <script>
+        // 连接到你的 Python 引擎
+        const socket = io.connect('http://' + document.domain + ':' + location.port);
+        
+        const targetDot = document.getElementById('target-dot');
+        const rippleLayer = document.getElementById('ripple-layer');
+        const motionText = document.getElementById('val-motion');
+        
+        let lastRippleTime = 0;
+
+        // 生成波纹的函数
+        function createRipple() {
+            const now = Date.now();
+            // 控制波纹发射频率，避免太密（每 300 毫秒最多发一圈）
+            if (now - lastRippleTime < 300) return;
+            lastRippleTime = now;
+
+            const ripple = document.createElement('div');
+            ripple.className = 'ripple';
+            rippleLayer.appendChild(ripple);
+
+            // 动画结束后自动清理 DOM 垃圾
+            setTimeout(() => {
+                ripple.remove();
+            }, 1200);
+        }
+
+        socket.on('radar_update', function(msg) {
+            const motion = msg.motion;
+            motionText.innerText = motion.toFixed(1);
+
+            if (motion > 0) {
+                // ==== 🔴 猎物出现：红点亮起，疯狂发射波纹 ====
+                targetDot.style.opacity = '1';
+                createRipple();
+            } else {
+                // ==== 🟢 猎物消失：红点熄灭，波纹停止 ====
+                targetDot.style.opacity = '0';
+            }
+        });
+    </script>
+</body>
+</html>
